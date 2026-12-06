@@ -6,7 +6,7 @@
 aether/
 ├─ crates/
 │  ├─ aether-core        domain + infrastructure, no UI, no OS calls   (this slice)
-│  ├─ aether-index       notify watcher + SQLite/tantivy index          (next)
+│  ├─ aether-index       parallel scan, SQLite dir index, notify watch, event bridge
 │  ├─ aether-semantic    candle embeddings, local only                  (later)
 │  ├─ aether-platform    traits: Fs, Trash, Dialogs, Mounts, Sandbox    (next)
 │  │                     impls: linux (bubblewrap, udisks), win, mac
@@ -58,11 +58,22 @@ at apply time. Deletes are tombstones, so scrubbing back restores the node.
 - Event log persistence is JSONL. Move to SQLite when `aether-index` lands.
 - Archive and event-log work is synchronous with an async wrapper (`open_async`).
 
+## Index (aether-index)
+
+- `IndexStore`: SQLite (WAL), `WITHOUT ROWID` table keyed `(parent, name)`; a directory listing is one
+  range scan. 100k entries in one directory list in about 50 ms (release, in-memory).
+- `reconcile(store, clock, now_ms, dir, opts)`: parallel scan (jwalk + rayon), diff against the index,
+  BLAKE3-hash new/changed files in parallel, apply in one transaction, return `VersionEvent`s for the
+  temporal log. Shallow mode for single directories, deep mode for subtrees.
+- `watch`: notify recursive watch reduced to changed directories; `next_batch` coalesces bursts.
+  Intended loop: `watch` -> `next_batch` -> shallow `reconcile` per directory -> append events.
+- Limits: renames are delete + create; non-UTF-8 names are skipped with a warning; symlinks are indexed
+  but not followed; the index and the event log are persisted separately (log still JSONL).
+
 ## Next steps
 
-1. `aether-index`: `notify` + `jwalk`/`rayon` scanner writing `VersionEvent`s and a SQLite
-   (`rusqlite`, WAL) table of live entries with a directory-keyed index. Target: cached
-   100k-entry directory under 300 ms.
+1. `aether-index` follow-ups: rename detection by (size, hash), persist the event log in SQLite,
+   full-text/semantic query layer.
 2. `aether-platform`: traits plus Linux impl; bubblewrap launcher for previews and archive handlers.
 3. `aether-ui`: iced shell, folder view, timeline scrubber, settings panel gated by `UserMode`.
 4. `aether-semantic`: candle MiniLM-class model, embeddings in a flat file plus HNSW.

@@ -1,0 +1,24 @@
+[package]
+name = "aether-index"
+description = "Aether index: parallel scanner, SQLite directory index, fs watcher, event bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aether-core.workspace = true
+rusqlite.workspace = true
+jwalk.workspace = true
+notify.workspace = true
+blake3.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
