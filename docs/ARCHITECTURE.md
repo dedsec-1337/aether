@@ -11,7 +11,7 @@ aether/
 │  ├─ aether-platform    traits: Fs, Trash, Dialogs, Mounts, Sandbox    (next)
 │  │                     impls: linux (bubblewrap, udisks), win, mac
 │  ├─ aether-ui          iced shell; depends on core only via traits    (next)
-│  └─ aether-app         binary: wiring, config paths, tracing init
+│  └─ aether-app         `aether` CLI: index, watch, ls, scrub, archive, settings
 ```
 
 Dependency direction: `app -> ui -> core`, `app -> platform -> core`, `index -> core`.
@@ -69,6 +69,13 @@ at apply time. Deletes are tombstones, so scrubbing back restores the node.
   Intended loop: `watch` -> `next_batch` -> shallow `reconcile` per directory -> append events.
 - Limits: renames are delete + create; non-UTF-8 names are skipped with a warning; symlinks are indexed
   but not followed; the index and the event log are persisted separately (log still JSONL).
+
+## CLI (aether-app)
+
+`State` owns the SQLite index and the event log. `sync` runs `reconcile`, appends the resulting events
+to `events.jsonl` first, then to memory, so a failed write cannot hide history. On start the log is
+reloaded and the hybrid clock observes the latest stamp, so new events always order after old ones.
+`watch` filters out the data directory so the tool never reacts to its own writes.
 
 ## Next steps
 
