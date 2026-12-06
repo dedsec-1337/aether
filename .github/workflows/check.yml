@@ -1,0 +1,76 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  lint:
+    name: fmt and clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Linux is the primary target and gates the build. macOS and Windows report
+    # results without failing the run until they have been verified.
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: tests
+        run: cargo test --workspace --locked
+      - name: 100k-entry listing budget (release)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test -p aether-index --release --locked -- --ignored --nocapture
+
+  build:
+    name: release build
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p aether-app
+      - name: smoke test the binary
+        run: |
+          set -eu
+          data="$(mktemp -d)"; tree="$(mktemp -d)"
+          echo hello > "$tree/a.txt"
+          ./target/release/aether --data "$data" index "$tree"
+          ./target/release/aether --data "$data" ls "$tree"
+          ./target/release/aether --data "$data" scrub --depth 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aether-linux-x86_64
+          path: target/release/aether
+          if-no-files-found: error
