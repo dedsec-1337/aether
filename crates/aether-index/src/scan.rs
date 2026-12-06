@@ -56,8 +56,10 @@ fn to_entry(path: &Path) -> Option<ScanEntry> {
             return None;
         }
     };
-    let (Some(name), Some(parent)) = (path.file_name().and_then(|n| n.to_str()), path.parent().and_then(|p| p.to_str()))
-    else {
+    let (Some(name), Some(parent)) = (
+        path.file_name().and_then(|n| n.to_str()),
+        path.parent().and_then(|p| p.to_str()),
+    ) else {
         tracing::warn!(path = %path.display(), "skipping non-UTF-8 or rootless path");
         return None;
     };

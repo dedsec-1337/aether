@@ -105,11 +105,11 @@ impl IndexStore {
 
     /// Children of `parent`: directories first, then by name.
     pub fn list_dir(&self, parent: &str) -> Result<Vec<IndexedEntry>> {
-        let sql = format!(
-            "SELECT {COLS} FROM entries WHERE parent = ?1 ORDER BY (kind != 1), name"
-        );
+        let sql = format!("SELECT {COLS} FROM entries WHERE parent = ?1 ORDER BY (kind != 1), name");
         let mut stmt = self.conn.prepare_cached(&sql)?;
-        let rows = stmt.query_map([parent], from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let rows = stmt
+            .query_map([parent], from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
 
@@ -117,11 +117,11 @@ impl IndexStore {
     /// so path characters such as `%` and `_` cannot misbehave.
     pub fn subtree(&self, root: &str) -> Result<Vec<IndexedEntry>> {
         let (lo, hi) = subtree_bounds(root);
-        let sql = format!(
-            "SELECT {COLS} FROM entries WHERE parent = ?1 OR (parent >= ?2 AND parent < ?3)"
-        );
+        let sql = format!("SELECT {COLS} FROM entries WHERE parent = ?1 OR (parent >= ?2 AND parent < ?3)");
         let mut stmt = self.conn.prepare_cached(&sql)?;
-        let rows = stmt.query_map(params![root, lo, hi], from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let rows = stmt
+            .query_map(params![root, lo, hi], from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
 
@@ -163,9 +163,8 @@ impl IndexStore {
             for (p, n) in removed {
                 rm.execute(params![p, n])?;
             }
-            let mut rt = tx.prepare_cached(
-                "DELETE FROM entries WHERE parent = ?1 OR (parent >= ?2 AND parent < ?3)",
-            )?;
+            let mut rt =
+                tx.prepare_cached("DELETE FROM entries WHERE parent = ?1 OR (parent >= ?2 AND parent < ?3)")?;
             for root in removed_trees {
                 let (lo, hi) = subtree_bounds(root);
                 rt.execute(params![root, lo, hi])?;
@@ -188,9 +187,14 @@ fn subtree_bounds(root: &str) -> (String, String) {
 mod tests {
     use super::*;
 
+    /// Test paths are written with `/`; convert to the platform separator.
+    fn p(s: &str) -> String {
+        s.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
     fn e(parent: &str, name: &str, node: u64, kind: EntryKind) -> IndexedEntry {
         IndexedEntry {
-            parent: parent.into(),
+            parent: p(parent),
             name: name.into(),
             node: NodeId(node),
             kind,
@@ -215,9 +219,9 @@ mod tests {
             &[],
         )
         .unwrap();
-        let names: Vec<_> = s.list_dir("/a").unwrap().into_iter().map(|x| x.name).collect();
+        let names: Vec<_> = s.list_dir(&p("/a")).unwrap().into_iter().map(|x| x.name).collect();
         assert_eq!(names, ["sub", "z.txt"]);
-        let sub: Vec<_> = s.subtree("/a").unwrap().into_iter().map(|x| x.name).collect();
+        let sub: Vec<_> = s.subtree(&p("/a")).unwrap().into_iter().map(|x| x.name).collect();
         assert_eq!(sub.len(), 3);
         assert!(!sub.contains(&"decoy".to_string()) && !sub.contains(&"pct".to_string()));
         assert_eq!(s.next_node().unwrap(), 6);
@@ -226,12 +230,17 @@ mod tests {
     #[test]
     fn upsert_and_remove_trees() {
         let mut s = IndexStore::open_in_memory().unwrap();
-        s.apply(&[e("/a", "f", 1, EntryKind::File), e("/a/d", "g", 2, EntryKind::File)], &[], &[]).unwrap();
+        s.apply(
+            &[e("/a", "f", 1, EntryKind::File), e("/a/d", "g", 2, EntryKind::File)],
+            &[],
+            &[],
+        )
+        .unwrap();
         let mut changed = e("/a", "f", 1, EntryKind::File);
         changed.size = 99;
         s.apply(&[changed], &[], &[]).unwrap();
-        assert_eq!(s.get("/a", "f").unwrap().unwrap().size, 99);
-        s.apply(&[], &[("/a".into(), "f".into())], &["/a/d".into()]).unwrap();
+        assert_eq!(s.get(&p("/a"), "f").unwrap().unwrap().size, 99);
+        s.apply(&[], &[(p("/a"), "f".into())], &[p("/a/d")]).unwrap();
         assert_eq!(s.count().unwrap(), 0);
     }
 
@@ -239,7 +248,10 @@ mod tests {
     fn on_disk_store_persists() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("idx.db");
-        IndexStore::open(&p).unwrap().apply(&[e("/x", "y", 1, EntryKind::File)], &[], &[]).unwrap();
+        IndexStore::open(&p)
+            .unwrap()
+            .apply(&[e("/x", "y", 1, EntryKind::File)], &[], &[])
+            .unwrap();
         assert_eq!(IndexStore::open(&p).unwrap().count().unwrap(), 1);
     }
 
@@ -253,7 +265,7 @@ mod tests {
             .collect();
         s.apply(&rows, &[], &[]).unwrap();
         let t = std::time::Instant::now();
-        let listed = s.list_dir("/big").unwrap();
+        let listed = s.list_dir(&p("/big")).unwrap();
         let dt = t.elapsed();
         println!("listed {} entries in {dt:?}", listed.len());
         assert_eq!(listed.len(), 100_000);

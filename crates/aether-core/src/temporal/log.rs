@@ -41,7 +41,11 @@ impl EventLog {
 
     /// Tree state as of `at`, inclusive.
     pub fn snapshot_at(&self, at: Hlc) -> Snapshot {
-        Snapshot::apply(self.events.range((Bound::Unbounded, Bound::Included(at))).map(|(_, e)| e))
+        Snapshot::apply(
+            self.events
+                .range((Bound::Unbounded, Bound::Included(at)))
+                .map(|(_, e)| e),
+        )
     }
 
     /// Scrub to a wall-clock timestamp in milliseconds since the Unix epoch.
@@ -60,8 +64,10 @@ impl EventLog {
 
     pub fn write_jsonl(&self, mut out: impl Write) -> Result<()> {
         for ev in self.events.values() {
-            serde_json::to_writer(&mut out, ev)
-                .map_err(|e| Error::LogCorrupt { line: 0, reason: e.to_string() })?;
+            serde_json::to_writer(&mut out, ev).map_err(|e| Error::LogCorrupt {
+                line: 0,
+                reason: e.to_string(),
+            })?;
             out.write_all(b"\n")?;
         }
         Ok(())
@@ -74,8 +80,10 @@ impl EventLog {
             if line.trim().is_empty() {
                 continue;
             }
-            let ev: VersionEvent = serde_json::from_str(&line)
-                .map_err(|e| Error::LogCorrupt { line: i + 1, reason: e.to_string() })?;
+            let ev: VersionEvent = serde_json::from_str(&line).map_err(|e| Error::LogCorrupt {
+                line: i + 1,
+                reason: e.to_string(),
+            })?;
             log.append(ev);
         }
         Ok(log)
@@ -93,7 +101,11 @@ mod tests {
         VersionEvent {
             id: clock.tick(ms),
             node: NodeId(node),
-            op: Op::Create { parent: NodeId(parent), name: name.into(), kind },
+            op: Op::Create {
+                parent: NodeId(parent),
+                name: name.into(),
+                kind,
+            },
         }
     }
 
@@ -101,7 +113,10 @@ mod tests {
         VersionEvent {
             id: clock.tick(ms),
             node: NodeId(node),
-            op: Op::Move { parent: NodeId(parent), name: name.into() },
+            op: Op::Move {
+                parent: NodeId(parent),
+                name: name.into(),
+            },
         }
     }
 
@@ -112,7 +127,11 @@ mod tests {
         log.append(create(&mut c, 100, 1, 0, "docs", EntryKind::Dir));
         log.append(create(&mut c, 200, 2, 1, "a.txt", EntryKind::File));
         log.append(mv(&mut c, 300, 2, 1, "b.txt"));
-        log.append(VersionEvent { id: c.tick(400), node: NodeId(2), op: Op::Delete });
+        log.append(VersionEvent {
+            id: c.tick(400),
+            node: NodeId(2),
+            op: Op::Delete,
+        });
 
         assert_eq!(log.scrub_to(150).len(), 1);
         assert_eq!(log.scrub_to(250).path_of(NodeId(2)).as_deref(), Some("/docs/a.txt"));
@@ -158,7 +177,11 @@ mod tests {
         let mut log = EventLog::new();
         log.append(create(&mut c, 1, 1, 0, "d", EntryKind::Dir));
         log.append(create(&mut c, 2, 2, 1, "f", EntryKind::File));
-        log.append(VersionEvent { id: c.tick(3), node: NodeId(1), op: Op::Delete });
+        log.append(VersionEvent {
+            id: c.tick(3),
+            node: NodeId(1),
+            op: Op::Delete,
+        });
         let snap = log.current();
         assert!(snap.list_dir(NodeId(1)).is_empty());
         assert!(snap.path_of(NodeId(2)).is_none());
@@ -172,13 +195,32 @@ mod tests {
         log.append(VersionEvent {
             id: c.tick(2),
             node: NodeId(1),
-            op: Op::Write { size: 3, content_hash: "ab".into() },
+            op: Op::Write {
+                size: 3,
+                content_hash: "ab".into(),
+            },
         });
         let mut buf = Vec::new();
         log.write_jsonl(&mut buf).unwrap();
         let back = EventLog::read_jsonl(buf.as_slice()).unwrap();
         assert_eq!(back.current(), log.current());
         assert_eq!(back.len(), 2);
+    }
+
+    #[test]
+    fn move_updates_listings() {
+        let mut c = HlcClock::new(ReplicaId(1));
+        let mut log = EventLog::new();
+        log.append(create(&mut c, 1, 1, 0, "a", EntryKind::Dir));
+        log.append(create(&mut c, 2, 2, 0, "b", EntryKind::Dir));
+        log.append(create(&mut c, 3, 3, 1, "f", EntryKind::File));
+        log.append(mv(&mut c, 4, 3, 2, "g"));
+        let snap = log.current();
+        assert!(snap.list_dir(NodeId(1)).is_empty());
+        let moved: Vec<_> = snap.list_dir(NodeId(2)).iter().map(|(_, n)| n.name.clone()).collect();
+        assert_eq!(moved, ["g"]);
+        // Before the move, the file was still under "a".
+        assert_eq!(log.scrub_to(3).list_dir(NodeId(1)).len(), 1);
     }
 
     #[test]

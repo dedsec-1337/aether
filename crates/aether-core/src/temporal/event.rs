@@ -6,9 +6,19 @@ use crate::entry::{EntryKind, NodeId};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
-    Create { parent: NodeId, name: String, kind: EntryKind },
-    Write { size: u64, content_hash: String },
-    Move { parent: NodeId, name: String },
+    Create {
+        parent: NodeId,
+        name: String,
+        kind: EntryKind,
+    },
+    Write {
+        size: u64,
+        content_hash: String,
+    },
+    Move {
+        parent: NodeId,
+        name: String,
+    },
     Delete,
 }
 

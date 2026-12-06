@@ -19,7 +19,10 @@ pub struct ReconcileOptions {
 
 impl Default for ReconcileOptions {
     fn default() -> Self {
-        Self { deep: true, hash_files: true }
+        Self {
+            deep: true,
+            hash_files: true,
+        }
     }
 }
 
@@ -47,11 +50,17 @@ pub fn reconcile(
     dir: &Path,
     opts: ReconcileOptions,
 ) -> Result<ReconcileReport> {
-    let dir_s = dir.to_str().ok_or_else(|| IndexError::NonUtf8(dir.to_path_buf()))?.to_owned();
+    let dir_s = dir
+        .to_str()
+        .ok_or_else(|| IndexError::NonUtf8(dir.to_path_buf()))?
+        .to_owned();
     let scanned = scan(dir, opts.deep)?;
     let existing = load_existing(store, dir, &dir_s, opts.deep)?;
 
-    let seen: HashMap<Key, &ScanEntry> = scanned.iter().map(|s| ((s.parent.clone(), s.name.clone()), s)).collect();
+    let seen: HashMap<Key, &ScanEntry> = scanned
+        .iter()
+        .map(|s| ((s.parent.clone(), s.name.clone()), s))
+        .collect();
 
     let mut removed: Vec<IndexedEntry> = existing
         .values()
@@ -80,7 +89,11 @@ pub fn reconcile(
         .collect();
     let hashes: HashMap<&Path, Option<String>> = if opts.hash_files {
         let paths: Vec<_> = to_hash.iter().map(|s| s.abs.clone()).collect();
-        to_hash.iter().map(|s| s.abs.as_path()).zip(hash_files(&paths)).collect()
+        to_hash
+            .iter()
+            .map(|s| s.abs.as_path())
+            .zip(hash_files(&paths))
+            .collect()
     } else {
         HashMap::new()
     };
@@ -91,7 +104,11 @@ pub fn reconcile(
     let mut upserts = Vec::new();
 
     for e in &removed {
-        events.push(VersionEvent { id: clock.tick(now_ms), node: e.node, op: Op::Delete });
+        events.push(VersionEvent {
+            id: clock.tick(now_ms),
+            node: e.node,
+            op: Op::Delete,
+        });
     }
     for s in &added {
         let node = NodeId(next);
@@ -101,7 +118,11 @@ pub fn reconcile(
         events.push(VersionEvent {
             id: clock.tick(now_ms),
             node,
-            op: Op::Create { parent: parent_node, name: s.name.clone(), kind: s.kind },
+            op: Op::Create {
+                parent: parent_node,
+                name: s.name.clone(),
+                kind: s.kind,
+            },
         });
         let hash = hashes.get(s.abs.as_path()).cloned().flatten();
         if let Some(h) = &hash {
@@ -118,15 +139,30 @@ pub fn reconcile(
     }
 
     let removed_keys: Vec<Key> = removed.iter().map(key).collect();
-    let removed_trees: Vec<String> =
-        removed.iter().filter(|e| e.kind == EntryKind::Dir).map(IndexedEntry::path).collect();
+    let removed_trees: Vec<String> = removed
+        .iter()
+        .filter(|e| e.kind == EntryKind::Dir)
+        .map(IndexedEntry::path)
+        .collect();
     store.apply(&upserts, &removed_keys, &removed_trees)?;
 
-    Ok(ReconcileReport { added: added.len(), changed: changed.len(), removed: removed.len(), events })
+    Ok(ReconcileReport {
+        added: added.len(),
+        changed: changed.len(),
+        removed: removed.len(),
+        events,
+    })
 }
 
 fn write_event(clock: &mut HlcClock, now_ms: u64, node: NodeId, size: u64, hash: &str) -> VersionEvent {
-    VersionEvent { id: clock.tick(now_ms), node, op: Op::Write { size, content_hash: hash.to_owned() } }
+    VersionEvent {
+        id: clock.tick(now_ms),
+        node,
+        op: Op::Write {
+            size,
+            content_hash: hash.to_owned(),
+        },
+    }
 }
 
 fn row(s: &ScanEntry, node: NodeId, hash: Option<String>) -> IndexedEntry {
@@ -142,9 +178,16 @@ fn row(s: &ScanEntry, node: NodeId, hash: Option<String>) -> IndexedEntry {
 }
 
 fn load_existing(store: &IndexStore, dir: &Path, dir_s: &str, deep: bool) -> Result<HashMap<Key, IndexedEntry>> {
-    let mut rows = if deep { store.subtree(dir_s)? } else { store.list_dir(dir_s)? };
+    let mut rows = if deep {
+        store.subtree(dir_s)?
+    } else {
+        store.list_dir(dir_s)?
+    };
     if deep {
-        if let (Some(parent), Some(name)) = (dir.parent().and_then(Path::to_str), dir.file_name().and_then(|n| n.to_str())) {
+        if let (Some(parent), Some(name)) = (
+            dir.parent().and_then(Path::to_str),
+            dir.file_name().and_then(|n| n.to_str()),
+        ) {
             rows.extend(store.get(parent, name)?);
         }
     }
@@ -158,7 +201,10 @@ fn resolve_parent(store: &IndexStore, assigned: &HashMap<String, NodeId>, path: 
         return Ok(*n);
     }
     let p = Path::new(path);
-    if let (Some(parent), Some(name)) = (p.parent().and_then(Path::to_str), p.file_name().and_then(|n| n.to_str())) {
+    if let (Some(parent), Some(name)) = (
+        p.parent().and_then(Path::to_str),
+        p.file_name().and_then(|n| n.to_str()),
+    ) {
         if let Some(e) = store.get(parent, name)? {
             return Ok(e.node);
         }
@@ -181,7 +227,11 @@ mod tests {
 
     impl Rig {
         fn new() -> Self {
-            Self { store: IndexStore::open_in_memory().unwrap(), clock: HlcClock::new(ReplicaId(1)), log: EventLog::new() }
+            Self {
+                store: IndexStore::open_in_memory().unwrap(),
+                clock: HlcClock::new(ReplicaId(1)),
+                log: EventLog::new(),
+            }
         }
         fn run(&mut self, dir: &Path, ms: u64, opts: ReconcileOptions) -> ReconcileReport {
             let r = reconcile(&mut self.store, &mut self.clock, ms, dir, opts).unwrap();
@@ -203,7 +253,12 @@ mod tests {
         let mut rig = Rig::new();
         let r1 = rig.run(root, 1_000, ReconcileOptions::default());
         assert_eq!((r1.added, r1.changed, r1.removed), (3, 0, 0)); // root, sub, a.txt
-        let node = rig.store.get(root.join("sub").to_str().unwrap(), "a.txt").unwrap().unwrap().node;
+        let node = rig
+            .store
+            .get(root.join("sub").to_str().unwrap(), "a.txt")
+            .unwrap()
+            .unwrap()
+            .node;
         assert_eq!(rig.log.current().path_of(node).unwrap(), format!("/{rname}/sub/a.txt"));
 
         // Nothing changed: no events.
@@ -236,7 +291,14 @@ mod tests {
         assert_eq!(rig.store.count().unwrap(), 4);
 
         fs::remove_dir_all(root.join("d")).unwrap();
-        let r = rig.run(root, 2, ReconcileOptions { deep: false, hash_files: true });
+        let r = rig.run(
+            root,
+            2,
+            ReconcileOptions {
+                deep: false,
+                hash_files: true,
+            },
+        );
         assert_eq!(r.removed, 1);
         assert_eq!(rig.store.count().unwrap(), 1, "subtree rows purged with the directory");
     }
@@ -246,7 +308,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("f"), b"x").unwrap();
         let mut rig = Rig::new();
-        let r = rig.run(tmp.path(), 1, ReconcileOptions { deep: true, hash_files: false });
+        let r = rig.run(
+            tmp.path(),
+            1,
+            ReconcileOptions {
+                deep: true,
+                hash_files: false,
+            },
+        );
         assert!(r.events.iter().all(|e| !matches!(e.op, Op::Write { .. })));
         assert_eq!(r.added, 2);
     }
@@ -261,7 +330,12 @@ mod tests {
         // Force an mtime change with identical size.
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
         fs::write(&f, b"bbb").unwrap();
-        fs::File::options().write(true).open(&f).unwrap().set_modified(later).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&f)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
         let r = rig.run(tmp.path(), 2, ReconcileOptions::default());
         assert_eq!(r.changed, 1);
         assert!(r.events.iter().any(|e| matches!(e.op, Op::Write { .. })));

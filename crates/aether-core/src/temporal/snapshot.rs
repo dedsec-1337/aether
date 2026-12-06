@@ -14,10 +14,20 @@ pub struct NodeState {
 }
 
 /// Tree state at a point in time.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     nodes: HashMap<NodeId, NodeState>,
+    /// Child index so listing a directory does not scan every node.
+    children: HashMap<NodeId, Vec<NodeId>>,
 }
+
+/// Equality is over the tree itself; the child index is derived data.
+impl PartialEq for Snapshot {
+    fn eq(&self, other: &Self) -> bool {
+        self.nodes == other.nodes
+    }
+}
+impl Eq for Snapshot {}
 
 impl Snapshot {
     /// Apply events; callers must supply them in `Hlc` order.
@@ -46,6 +56,7 @@ impl Snapshot {
                         deleted: false,
                     },
                 );
+                self.children.entry(*parent).or_default().push(ev.node);
             }
             Op::Write { size, content_hash } => {
                 if let Some(n) = self.nodes.get_mut(&ev.node).filter(|n| !n.deleted) {
@@ -55,14 +66,17 @@ impl Snapshot {
             }
             Op::Move { parent, name } => {
                 // Moving a node under itself or a descendant would orphan a subtree.
-                if self.nodes.get(&ev.node).is_none_or(|n| n.deleted)
-                    || self.is_self_or_descendant(*parent, ev.node)
-                {
+                if self.nodes.get(&ev.node).is_none_or(|n| n.deleted) || self.is_self_or_descendant(*parent, ev.node) {
                     return;
                 }
                 if let Some(n) = self.nodes.get_mut(&ev.node) {
+                    let old = n.parent;
                     n.parent = *parent;
                     n.name = name.clone();
+                    if let Some(siblings) = self.children.get_mut(&old) {
+                        siblings.retain(|c| *c != ev.node);
+                    }
+                    self.children.entry(*parent).or_default().push(ev.node);
                 }
             }
             Op::Delete => {
@@ -93,28 +107,35 @@ impl Snapshot {
         self.nodes.get(&node).filter(|n| !n.deleted)
     }
 
-    /// Live children of `parent`, sorted by name.
-    pub fn list_dir(&self, parent: NodeId) -> Vec<(NodeId, &NodeState)> {
-        let mut out: Vec<_> = self
-            .nodes
-            .iter()
-            .filter(|(_, n)| !n.deleted && n.parent == parent && !self.has_deleted_ancestor(n))
-            .map(|(id, n)| (*id, n))
-            .collect();
-        out.sort_by(|a, b| a.1.name.cmp(&b.1.name).then(a.0.cmp(&b.0)));
-        out
-    }
-
-    fn has_deleted_ancestor(&self, n: &NodeState) -> bool {
-        let mut cur = n.parent;
+    /// True if `node` and every ancestor up to the root are live.
+    fn is_live(&self, node: NodeId) -> bool {
+        let mut cur = node;
         for _ in 0..=self.nodes.len() {
-            match self.nodes.get(&cur) {
-                Some(p) if p.deleted => return true,
-                Some(p) => cur = p.parent,
+            if cur == NodeId::ROOT {
+                return true;
+            }
+            match self.get(cur) {
+                Some(n) => cur = n.parent,
                 None => return false,
             }
         }
         false
+    }
+
+    /// Live children of `parent`, sorted by name.
+    pub fn list_dir(&self, parent: NodeId) -> Vec<(NodeId, &NodeState)> {
+        if !self.is_live(parent) {
+            return Vec::new();
+        }
+        let mut out: Vec<_> = self
+            .children
+            .get(&parent)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.get(*id).map(|n| (*id, n)))
+            .collect();
+        out.sort_by(|a, b| a.1.name.cmp(&b.1.name).then(a.0.cmp(&b.0)));
+        out
     }
 
     /// Slash-joined path from the root, or `None` if the node or an ancestor is gone.

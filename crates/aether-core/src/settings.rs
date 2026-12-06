@@ -79,7 +79,11 @@ pub struct MotionSettings {
 
 impl Default for MotionSettings {
     fn default() -> Self {
-        Self { enabled: true, reduce_motion: false, follow_system: true }
+        Self {
+            enabled: true,
+            reduce_motion: false,
+            follow_system: true,
+        }
     }
 }
 
@@ -135,7 +139,11 @@ pub struct SecuritySettings {
 
 impl Default for SecuritySettings {
     fn default() -> Self {
-        Self { sandbox_previews: true, sandbox_archive_handlers: true, sandbox_remote_mounts: true }
+        Self {
+            sandbox_previews: true,
+            sandbox_archive_handlers: true,
+            sandbox_remote_mounts: true,
+        }
     }
 }
 
@@ -148,7 +156,10 @@ pub struct SemanticSettings {
 
 impl Default for SemanticSettings {
     fn default() -> Self {
-        Self { enabled: true, auto_tag: true }
+        Self {
+            enabled: true,
+            auto_tag: true,
+        }
     }
 }
 
@@ -220,8 +231,16 @@ mod tests {
         let m = MotionSettings::default();
         assert!(m.effective(false));
         assert!(!m.effective(true), "system preference honoured");
-        assert!(!MotionSettings { reduce_motion: true, ..m.clone() }.effective(false));
-        assert!(MotionSettings { follow_system: false, ..m }.effective(true));
+        assert!(!MotionSettings {
+            reduce_motion: true,
+            ..m.clone()
+        }
+        .effective(false));
+        assert!(MotionSettings {
+            follow_system: false,
+            ..m
+        }
+        .effective(true));
     }
 
     #[test]

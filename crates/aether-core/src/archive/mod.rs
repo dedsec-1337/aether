@@ -143,7 +143,14 @@ impl VirtualArchive {
             let parent = e.path.rsplit_once('/').map_or("", |(p, _)| p);
             children.entry(parent.to_owned()).or_default().push(i);
         }
-        Self { source, format, entries, by_path, children, skipped_unsafe: scan.skipped_unsafe }
+        Self {
+            source,
+            format,
+            entries,
+            by_path,
+            children,
+            skipped_unsafe: scan.skipped_unsafe,
+        }
     }
 
     pub fn source(&self) -> &Path {
@@ -183,7 +190,9 @@ impl VirtualArchive {
             .map(|idx| idx.iter().map(|&i| &self.entries[i]).collect())
             .unwrap_or_default();
         out.sort_by(|a, b| {
-            (a.kind != EntryKind::Dir).cmp(&(b.kind != EntryKind::Dir)).then_with(|| a.name().cmp(b.name()))
+            (a.kind != EntryKind::Dir)
+                .cmp(&(b.kind != EntryKind::Dir))
+                .then_with(|| a.name().cmp(b.name()))
         });
         Ok(out)
     }
@@ -200,14 +209,15 @@ impl VirtualArchive {
             return Err(Error::Archive(format!("not a regular file: {}", entry.path)));
         }
         if entry.size > limit {
-            return Err(Error::TooLarge { size: entry.size, limit });
+            return Err(Error::TooLarge {
+                size: entry.size,
+                limit,
+            });
         }
         let locator = entry.locator.ok_or_else(|| Error::NotFound(entry.path.clone()))?;
         match self.format {
             ArchiveFormat::Zip => backend::read_zip(&self.source, locator, limit),
-            ArchiveFormat::Tar | ArchiveFormat::TarGz => {
-                backend::read_tar(&self.source, self.format, locator, limit)
-            }
+            ArchiveFormat::Tar | ArchiveFormat::TarGz => backend::read_tar(&self.source, self.format, locator, limit),
             other => Err(Error::UnsupportedFormat(format!("{other:?}"))),
         }
     }

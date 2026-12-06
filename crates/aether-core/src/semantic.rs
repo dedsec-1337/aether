@@ -23,7 +23,12 @@ pub struct SemanticTag {
 
 impl SemanticTag {
     pub fn user(label: impl Into<String>) -> Self {
-        Self { label: label.into(), source: TagSource::User, confidence: 1.0, embedding: None }
+        Self {
+            label: label.into(),
+            source: TagSource::User,
+            confidence: 1.0,
+            embedding: None,
+        }
     }
 
     pub fn model(label: impl Into<String>, confidence: f32, embedding: EmbeddingId) -> Self {

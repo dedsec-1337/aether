@@ -14,7 +14,11 @@ pub struct Hlc {
 impl Hlc {
     /// Greatest possible stamp at or before `wall_ms`; used as a scrub upper bound.
     pub const fn upper_bound(wall_ms: u64) -> Self {
-        Self { wall_ms, counter: u32::MAX, replica: ReplicaId(u32::MAX) }
+        Self {
+            wall_ms,
+            counter: u32::MAX,
+            replica: ReplicaId(u32::MAX),
+        }
     }
 }
 
@@ -26,13 +30,24 @@ pub struct HlcClock {
 
 impl HlcClock {
     pub fn new(replica: ReplicaId) -> Self {
-        Self { replica, last: Hlc { wall_ms: 0, counter: 0, replica } }
+        Self {
+            replica,
+            last: Hlc {
+                wall_ms: 0,
+                counter: 0,
+                replica,
+            },
+        }
     }
 
     /// Stamp a local event. `wall_ms` is injected so tests stay deterministic.
     pub fn tick(&mut self, wall_ms: u64) -> Hlc {
         self.last = if wall_ms > self.last.wall_ms {
-            Hlc { wall_ms, counter: 0, replica: self.replica }
+            Hlc {
+                wall_ms,
+                counter: 0,
+                replica: self.replica,
+            }
         } else {
             Hlc {
                 wall_ms: self.last.wall_ms,
@@ -46,7 +61,10 @@ impl HlcClock {
     /// Fold a remote stamp in so later local stamps order after it.
     pub fn observe(&mut self, remote: Hlc) {
         if remote > self.last {
-            self.last = Hlc { replica: self.replica, ..remote };
+            self.last = Hlc {
+                replica: self.replica,
+                ..remote
+            };
         }
     }
 }
@@ -67,7 +85,11 @@ mod tests {
     #[test]
     fn observe_orders_after_remote() {
         let mut c = HlcClock::new(ReplicaId(1));
-        let remote = Hlc { wall_ms: 500, counter: 3, replica: ReplicaId(2) };
+        let remote = Hlc {
+            wall_ms: 500,
+            counter: 3,
+            replica: ReplicaId(2),
+        };
         c.observe(remote);
         assert!(c.tick(10) > remote);
     }

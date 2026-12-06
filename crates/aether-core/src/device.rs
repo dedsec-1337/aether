@@ -45,7 +45,11 @@ impl DeviceMount {
         if self.state != PermissionState::AwaitingDeviceApproval {
             return false;
         }
-        self.state = if granted { PermissionState::Granted } else { PermissionState::Denied };
+        self.state = if granted {
+            PermissionState::Granted
+        } else {
+            PermissionState::Denied
+        };
         true
     }
 

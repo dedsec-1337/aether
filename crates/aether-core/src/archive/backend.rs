@@ -26,7 +26,10 @@ pub(super) fn scan_zip(path: &Path, limits: ArchiveLimits) -> Result<Scan> {
     let file = File::open(path).map_err(|e| Error::io(path, e))?;
     let mut zip = zip::ZipArchive::new(BufReader::new(file)).map_err(arc_err)?;
     cap_check(zip.len(), limits)?;
-    let mut scan = Scan { entries: Vec::with_capacity(zip.len()), skipped_unsafe: 0 };
+    let mut scan = Scan {
+        entries: Vec::with_capacity(zip.len()),
+        skipped_unsafe: 0,
+    };
     for i in 0..zip.len() {
         // Raw access reads only the central-directory record, never the data.
         let f = zip.by_index_raw(i).map_err(arc_err)?;
@@ -69,7 +72,10 @@ fn open_tar(path: &Path, format: ArchiveFormat) -> Result<tar::Archive<Box<dyn R
 /// Tar has no index: one sequential header pass, skipping data.
 pub(super) fn scan_tar(path: &Path, format: ArchiveFormat, limits: ArchiveLimits) -> Result<Scan> {
     let mut archive = open_tar(path, format)?;
-    let mut scan = Scan { entries: Vec::new(), skipped_unsafe: 0 };
+    let mut scan = Scan {
+        entries: Vec::new(),
+        skipped_unsafe: 0,
+    };
     for (i, entry) in archive.entries().map_err(arc_err)?.enumerate() {
         cap_check(i + 1, limits)?;
         let entry = entry.map_err(arc_err)?;
@@ -119,7 +125,10 @@ fn read_bounded(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     reader.take(limit.saturating_add(1)).read_to_end(&mut buf)?;
     if buf.len() as u64 > limit {
-        return Err(Error::TooLarge { size: buf.len() as u64, limit });
+        return Err(Error::TooLarge {
+            size: buf.len() as u64,
+            limit,
+        });
     }
     Ok(buf)
 }
