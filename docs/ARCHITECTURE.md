@@ -91,6 +91,19 @@ reloaded and the hybrid clock observes the latest stamp, so new events always or
   user approves on the device; unplugging forgets the approval.
 - Not yet: macOS and Windows sandbox backends, native dialogs, a hardware device provider.
 
+## Previews (aether-preview)
+
+Host: `preview_sandboxed(sandbox, helper_exe, file)` canonicalises the file, builds a `SandboxSpec` that
+exposes only the helper binary and the file read-only, runs it under a 10 s deadline and 1 MiB output cap,
+parses the reply with `deny_unknown_fields`, then calls `Preview::sanitized`. The helper is the same
+`aether` executable started as `aether __preview <file>`, so the app stays a single binary. It needs no
+environment, no data directory and no network.
+
+Helper: `generate` reads a bounded head (64 KiB) for detection, scans at most 4 MiB for the line count,
+and lists only the top level of an archive through `VirtualArchive`. Detection order: archive, image
+header, text (no NUL, valid UTF-8), binary. Hostile inputs (garbage zips, truncated headers, cut UTF-8,
+gzip that is not a tar) yield a preview or a clean error, never a panic.
+
 ## Next steps
 
 1. `aether-index` follow-ups: rename detection by (size, hash), persist the event log in SQLite,

@@ -15,6 +15,7 @@ path = "src/main.rs"
 aether-core.workspace = true
 aether-index.workspace = true
 aether-platform.workspace = true
+aether-preview.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde_json.workspace = true
@@ -24,6 +25,7 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

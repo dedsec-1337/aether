@@ -13,6 +13,7 @@ use aether_platform::fsops::copy_tree;
 use aether_platform::recycle::{SystemTrash, Trash};
 use aether_platform::sandbox::select_sandbox;
 use aether_platform::tasks::{TaskManager, TaskState};
+use aether_preview::{helper_json, preview_sandboxed, Preview};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 
@@ -57,6 +58,16 @@ enum Cmd {
     Cp { src: PathBuf, dst: PathBuf },
     /// Move a file or folder to the system trash.
     Trash { path: PathBuf },
+    /// Preview an untrusted file. Parsing runs in a sandboxed helper.
+    Preview {
+        file: PathBuf,
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Internal: the sandboxed preview helper. Not meant to be run by hand.
+    #[command(name = "__preview", hide = true)]
+    PreviewHelper { file: PathBuf },
 }
 
 fn data_dir(arg: Option<PathBuf>) -> Result<PathBuf> {
@@ -109,6 +120,12 @@ async fn main() -> Result<()> {
         .with_writer(std::io::stderr)
         .init();
     let cli = Cli::parse();
+    // The helper runs inside the sandbox with no environment: it must not need a data dir.
+    if let Cmd::PreviewHelper { file } = &cli.cmd {
+        let (json, ok) = helper_json(file);
+        println!("{json}");
+        std::process::exit(i32::from(!ok));
+    }
     let data = data_dir(cli.data)?;
 
     match cli.cmd {
@@ -175,6 +192,18 @@ async fn main() -> Result<()> {
             print!("{}", Settings::load(&data.join("settings.toml"))?.to_toml_string()?);
         }
         Cmd::Doctor => doctor(&data)?,
+        Cmd::Preview { file, json } => {
+            let settings = Settings::load(&data.join("settings.toml"))?;
+            let sandbox = select_sandbox(settings.security.sandbox_previews)?;
+            let exe = std::env::current_exe().context("locating the aether executable")?;
+            let preview = preview_sandboxed(&*sandbox, &exe, &abs(&file)?)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&preview)?);
+            } else {
+                print_preview(sandbox.name(), &preview);
+            }
+        }
+        Cmd::PreviewHelper { .. } => unreachable!("handled before the data directory is resolved"),
         Cmd::Cp { src, dst } => run_copy(abs(&src)?, abs(&dst)?).await?,
         Cmd::Trash { path } => {
             let path = abs(&path)?;
@@ -183,6 +212,49 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn print_preview(sandbox: &str, p: &Preview) {
+    println!("sandbox: {sandbox}");
+    match p {
+        Preview::Text {
+            size,
+            lines,
+            truncated,
+            text,
+        } => {
+            println!(
+                "text  {size} bytes  {lines} lines{}",
+                if *truncated { "  (truncated)" } else { "" }
+            );
+            println!("---\n{text}");
+        }
+        Preview::Image {
+            size,
+            format,
+            width,
+            height,
+        } => println!("image ({format})  {width}x{height}  {size} bytes"),
+        Preview::Archive {
+            size,
+            format,
+            entries,
+            truncated,
+            listing,
+        } => {
+            println!("archive ({format})  {entries} entries  {size} bytes");
+            for i in listing {
+                println!("  {}{}", i.name, if i.is_dir { "/" } else { "" });
+            }
+            if *truncated {
+                println!("  ...");
+            }
+        }
+        Preview::Binary { size, magic, head_hex } => {
+            println!("binary  {size} bytes  {}", magic.as_deref().unwrap_or("unknown type"));
+            println!("{head_hex}");
+        }
+    }
 }
 
 fn doctor(data: &Path) -> Result<()> {

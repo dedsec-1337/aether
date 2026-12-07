@@ -51,7 +51,7 @@ through it.
 | Device registry: phones stay hidden until approved on the device, forgotten on unplug | Working (no hardware backend yet) |
 | 7z and RAR browsing | Planned |
 | GUI shell (iced) | Planned |
-| Previews that use the sandbox launcher | Planned |
+| Sandboxed previews: text, images, archives and binaries are parsed in an isolated helper; output is sanitised | Working on Linux |
 | Local semantic search (candle) | Planned |
 
 ## Try it
@@ -100,6 +100,7 @@ Keep it live with `aether watch ~/projects/demo`. Every change is recorded until
 | `aether doctor` | Report sandbox backend, settings state and platform |
 | `aether cp <src> <dst>` | Copy with live progress; Ctrl-C cancels and cleans up |
 | `aether trash <path>` | Move to the system trash |
+| `aether preview <file> [--json]` | Preview an untrusted file; parsing runs inside the sandbox |
 
 Global flag: `--data <dir>` sets where the index, event log and settings live. The default is
 `$XDG_DATA_HOME/aether`, falling back to `~/.local/share/aether`, or `%APPDATA%\aether` on Windows.
@@ -130,6 +131,7 @@ flowchart LR
 | [`aether-core`](crates/aether-core) | Domain types, hybrid-logical-clock event log, snapshots, virtual archives, settings. No UI, no OS calls. |
 | [`aether-index`](crates/aether-index) | Parallel scanner, SQLite directory index, filesystem watcher, and the bridge that turns disk changes into events. |
 | [`aether-platform`](crates/aether-platform) | OS-facing layer behind traits: sandboxed launcher, trash, device registry, task manager, file operations. |
+| [`aether-preview`](crates/aether-preview) | Sandboxed preview pipeline: helper protocol, text, image and archive summaries, output sanitising. |
 | [`aether-app`](crates/aether-app) | The `aether` command-line front end. |
 
 <details>
@@ -158,6 +160,19 @@ stay disabled.
 </details>
 
 <details>
+<summary><b>How previews stay safe</b></summary>
+
+`aether preview` never parses a file in its own process. It starts a copy of itself as a helper inside
+the sandbox. The helper sees only its own binary and the one file, read-only, with no network and no
+environment. It replies with a small JSON summary. The host treats that reply as untrusted as well: it
+is parsed strictly (unknown fields are rejected), every string is sanitised, and every list is capped.
+Terminal escape sequences and bidirectional-override characters are replaced, so a hostile file name
+or text body cannot rewrite your screen. If the sandbox is required but unavailable, the preview is
+refused. A preview costs roughly 15 ms of overhead.
+
+</details>
+
+<details>
 <summary><b>Security notes for archives</b></summary>
 
 Archive entries whose paths try to leave the archive root (`../`, absolute paths, drive letters) are
@@ -181,7 +196,7 @@ Scanning and hashing run on the rayon thread pool; nothing blocks on a single co
 ## Develop
 
 ```bash
-cargo test --workspace                       # 63 tests
+cargo test --workspace                       # 81 tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
@@ -199,7 +214,8 @@ report results without failing it yet.
 - [ ] Event log in SQLite instead of JSONL
 - [x] Platform layer: sandboxed launcher, trash, tasks, file operations, device registry
 - [ ] Native dialogs and a real device backend (udev / MTP)
-- [ ] Route previews and archive helpers through the sandbox
+- [x] Previews routed through the sandbox (CLI)
+- [ ] Rich previews: thumbnails, documents, audio and video metadata
 - [ ] 7z support
 - [ ] iced GUI: folder view, timeline scrubber, settings gated by user mode
 - [ ] Local semantic layer: embeddings, tags, similarity search
