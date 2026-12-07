@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/aether-core", "crates/aether-index", "crates/aether-app"]
+members = ["crates/aether-core", "crates/aether-index", "crates/aether-platform", "crates/aether-app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,6 +27,8 @@ blake3 = "1"
 rayon = "1"
 aether-core = { path = "crates/aether-core" }
 aether-index = { path = "crates/aether-index" }
+aether-platform = { path = "crates/aether-platform" }
+trash = "5"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

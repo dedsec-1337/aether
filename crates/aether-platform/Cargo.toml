@@ -1,0 +1,21 @@
+[package]
+name = "aether-platform"
+description = "Aether platform layer: sandboxed process launcher, trash, device registry, background tasks, file operations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+aether-core.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+trash.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
