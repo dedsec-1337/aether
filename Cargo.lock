@@ -15,6 +15,7 @@ dependencies = [
  "aether-core",
  "aether-index",
  "aether-platform",
+ "aether-preview",
  "anyhow",
  "clap",
  "serde_json",
@@ -22,6 +23,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zip",
 ]
 
 [[package]]
@@ -66,6 +68,20 @@ dependencies = [
  "tokio",
  "tracing",
  "trash",
+]
+
+[[package]]
+name = "aether-preview"
+version = "0.1.0"
+dependencies = [
+ "aether-core",
+ "aether-platform",
+ "imagesize",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "zip",
 ]
 
 [[package]]
@@ -442,6 +458,12 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "imagesize"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edcd27d72f2f071c64249075f42e205ff93c9a4c5f6c6da53e79ed9f9832c285"
 
 [[package]]
 name = "indexmap"

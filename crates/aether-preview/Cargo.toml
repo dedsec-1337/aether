@@ -1,0 +1,23 @@
+[package]
+name = "aether-preview"
+description = "Aether previews: parse untrusted files inside a sandboxed helper and return a small, sanitised summary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+aether-core.workspace = true
+aether-platform.workspace = true
+imagesize.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true
