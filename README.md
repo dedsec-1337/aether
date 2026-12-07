@@ -44,10 +44,14 @@ through it.
 | Virtual archive browsing: ZIP, TAR, TAR.GZ | Working |
 | Path-escape protection and read-size limits for archives | Working |
 | Settings model: motion, accent, user mode, archive-as-folder, sandbox switches | Working |
-| Phone and device model (hidden until approved on the device) | Types only |
+| Sandboxed process launcher (bubblewrap): no network, no home, clean environment, time and output limits | Working on Linux |
+| Fail-closed sandbox policy: if isolation is required and unavailable, untrusted content is refused | Working |
+| Background tasks with progress and cancellation; file copy and move with all-or-nothing cleanup | Working |
+| System trash | Working |
+| Device registry: phones stay hidden until approved on the device, forgotten on unplug | Working (no hardware backend yet) |
 | 7z and RAR browsing | Planned |
 | GUI shell (iced) | Planned |
-| Sandboxed previews (bubblewrap) | Planned |
+| Previews that use the sandbox launcher | Planned |
 | Local semantic search (candle) | Planned |
 
 ## Try it
@@ -93,6 +97,9 @@ Keep it live with `aether watch ~/projects/demo`. Every change is recorded until
 | `aether scrub [--at <ms> \| --ago <secs>] [--depth N]` | Print the recorded tree at a past moment |
 | `aether archive <file> [inner]` | List an archive folder, or write one file to stdout |
 | `aether settings` | Print the effective settings as TOML |
+| `aether doctor` | Report sandbox backend, settings state and platform |
+| `aether cp <src> <dst>` | Copy with live progress; Ctrl-C cancels and cleans up |
+| `aether trash <path>` | Move to the system trash |
 
 Global flag: `--data <dir>` sets where the index, event log and settings live. The default is
 `$XDG_DATA_HOME/aether`, falling back to `~/.local/share/aether`, or `%APPDATA%\aether` on Windows.
@@ -112,6 +119,8 @@ flowchart LR
     L -->|scrub_to| T[Snapshot]
     A[Archive file] -->|header scan| V[VirtualArchive]
     T --> CLI[aether CLI]
+    P[Platform layer] --> CLI
+    P -->|bubblewrap| X[Sandboxed child]
     I --> CLI
     V --> CLI
 ```
@@ -120,6 +129,7 @@ flowchart LR
 |---|---|
 | [`aether-core`](crates/aether-core) | Domain types, hybrid-logical-clock event log, snapshots, virtual archives, settings. No UI, no OS calls. |
 | [`aether-index`](crates/aether-index) | Parallel scanner, SQLite directory index, filesystem watcher, and the bridge that turns disk changes into events. |
+| [`aether-platform`](crates/aether-platform) | OS-facing layer behind traits: sandboxed launcher, trash, device registry, task manager, file operations. |
 | [`aether-app`](crates/aether-app) | The `aether` command-line front end. |
 
 <details>
@@ -130,6 +140,20 @@ events in total stamp order, so any two replicas holding the same set of events 
 Merging two logs is a set union, which is commutative, associative and idempotent. A move that would
 create a cycle is rejected the same way on every replica. Deletes are tombstones, so scrubbing back
 restores the node. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+</details>
+
+<details>
+<summary><b>How the sandbox works</b></summary>
+
+Untrusted work runs through a `Sandbox`. The bubblewrap backend starts the child in fresh user, mount,
+pid, IPC, UTS and network namespaces with all capabilities dropped and a cleared environment. Only
+the system directories needed to run a program, plus the exact files you expose, are visible, and
+the network stays off unless a spec asks for it. The child dies with its parent, runs under a
+deadline, and has its output capped. If isolation is required and no working backend exists, Aether
+refuses the work instead of falling back. Turning sandboxing off is an explicit setting. bubblewrap is
+Linux only; macOS and Windows backends are not written yet, so on those systems sandboxed features
+stay disabled.
 
 </details>
 
@@ -157,7 +181,7 @@ Scanning and hashing run on the rayon thread pool; nothing blocks on a single co
 ## Develop
 
 ```bash
-cargo test --workspace                       # 43 tests
+cargo test --workspace                       # 63 tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
@@ -173,8 +197,9 @@ report results without failing it yet.
 - [x] Command-line front end
 - [ ] Rename detection by size and content hash
 - [ ] Event log in SQLite instead of JSONL
-- [ ] Platform traits: filesystem, trash, dialogs, mounts
-- [ ] Sandboxed previews and archive handlers (bubblewrap)
+- [x] Platform layer: sandboxed launcher, trash, tasks, file operations, device registry
+- [ ] Native dialogs and a real device backend (udev / MTP)
+- [ ] Route previews and archive helpers through the sandbox
 - [ ] 7z support
 - [ ] iced GUI: folder view, timeline scrubber, settings gated by user mode
 - [ ] Local semantic layer: embeddings, tags, similarity search

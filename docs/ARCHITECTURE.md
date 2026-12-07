@@ -77,6 +77,20 @@ to `events.jsonl` first, then to memory, so a failed write cannot hide history. 
 reloaded and the hybrid clock observes the latest stamp, so new events always order after old ones.
 `watch` filters out the data directory so the tool never reacts to its own writes.
 
+## Platform layer (aether-platform)
+
+- `sandbox`: `SandboxSpec` (program, read-only and writable paths, network, env) validated and turned into a
+  command by a `Sandbox` backend. `Bubblewrap` builds an argv with every namespace unshared, capabilities
+  dropped and the environment cleared. `select_sandbox(required)` fails closed. `run` enforces a deadline
+  and an output cap, and cannot be hung by a descendant that keeps the pipes open.
+- `tasks`: `TaskManager` runs blocking work on tokio's blocking pool; progress is a `watch` channel and
+  cancellation is cooperative via `TaskContext::checkpoint`.
+- `fsops`: `copy_tree` and `move_path` report byte progress and remove the partial destination on failure or
+  cancel. Existing destinations and copies into the source are refused.
+- `recycle`: `Trash` trait over the OS trash. `devices`: `DeviceRegistry` keeps phones invisible until the
+  user approves on the device; unplugging forgets the approval.
+- Not yet: macOS and Windows sandbox backends, native dialogs, a hardware device provider.
+
 ## Next steps
 
 1. `aether-index` follow-ups: rename detection by (size, hash), persist the event log in SQLite,

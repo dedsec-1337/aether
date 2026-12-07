@@ -9,6 +9,10 @@ use aether_core::entry::{EntryKind, NodeId};
 use aether_core::settings::Settings;
 use aether_core::temporal::Snapshot;
 use aether_index::watch::{next_batch, unbounded_channel, watch};
+use aether_platform::fsops::copy_tree;
+use aether_platform::recycle::{SystemTrash, Trash};
+use aether_platform::sandbox::select_sandbox;
+use aether_platform::tasks::{TaskManager, TaskState};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 
@@ -47,6 +51,12 @@ enum Cmd {
     Archive { file: PathBuf, inner: Option<String> },
     /// Print the effective settings as TOML.
     Settings,
+    /// Report what this machine supports: sandbox backend, trash, data location.
+    Doctor,
+    /// Copy a file or folder with live progress. The destination must not exist.
+    Cp { src: PathBuf, dst: PathBuf },
+    /// Move a file or folder to the system trash.
+    Trash { path: PathBuf },
 }
 
 fn data_dir(arg: Option<PathBuf>) -> Result<PathBuf> {
@@ -164,7 +174,60 @@ async fn main() -> Result<()> {
         Cmd::Settings => {
             print!("{}", Settings::load(&data.join("settings.toml"))?.to_toml_string()?);
         }
+        Cmd::Doctor => doctor(&data)?,
+        Cmd::Cp { src, dst } => run_copy(abs(&src)?, abs(&dst)?).await?,
+        Cmd::Trash { path } => {
+            let path = abs(&path)?;
+            SystemTrash.trash(&path)?;
+            println!("moved to trash: {}", path.display());
+        }
     }
+    Ok(())
+}
+
+fn doctor(data: &Path) -> Result<()> {
+    let settings = Settings::load(&data.join("settings.toml"))?;
+    println!("data dir        {}", data.display());
+    println!("platform        {} {}", std::env::consts::OS, std::env::consts::ARCH);
+    let required = settings.security.sandbox_previews;
+    match select_sandbox(required) {
+        Ok(sb) if sb.is_isolating() => println!("sandbox         {} (working)", sb.name()),
+        Ok(_) => println!("sandbox         disabled in settings; untrusted content would run unisolated"),
+        Err(e) => println!("sandbox         UNAVAILABLE ({e}); previews would be refused"),
+    }
+    println!(
+        "archive folders {}",
+        if settings.files.archive_as_folder { "on" } else { "off" }
+    );
+    println!(
+        "devices         {}",
+        if settings.devices.enabled { "on" } else { "off" }
+    );
+    Ok(())
+}
+
+async fn run_copy(src: PathBuf, dst: PathBuf) -> Result<()> {
+    let mgr = TaskManager::new();
+    let handle = mgr.spawn("copy", move |ctx| copy_tree(&src, &dst, ctx));
+    let mut last = String::new();
+    loop {
+        let p = handle.progress();
+        let line = format!("{:>3.0}%  {} / {} bytes", p.fraction() * 100.0, p.done, p.total);
+        if line != last {
+            eprint!("\r{line}");
+            last = line;
+        }
+        if p.state != TaskState::Running {
+            break;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(Duration::from_millis(100)) => {}
+            _ = tokio::signal::ctrl_c() => handle.cancel(),
+        }
+    }
+    eprintln!();
+    handle.wait().await?;
+    println!("copied");
     Ok(())
 }
 
