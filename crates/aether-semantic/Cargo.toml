@@ -1,0 +1,22 @@
+[package]
+name = "aether-semantic"
+description = "Aether semantic layer: local text embeddings, vector search, automatic and user tags. No network."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+aether-core.workspace = true
+aether-index.workspace = true
+rayon.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -16,6 +16,7 @@ dependencies = [
  "aether-index",
  "aether-platform",
  "aether-preview",
+ "aether-semantic",
  "anyhow",
  "clap",
  "serde_json",
@@ -82,6 +83,19 @@ dependencies = [
  "tempfile",
  "thiserror",
  "zip",
+]
+
+[[package]]
+name = "aether-semantic"
+version = "0.1.0"
+dependencies = [
+ "aether-core",
+ "aether-index",
+ "rayon",
+ "rusqlite",
+ "tempfile",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

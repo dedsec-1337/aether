@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/aether-core", "crates/aether-index", "crates/aether-platform", "crates/aether-preview", "crates/aether-app"]
+members = ["crates/aether-core", "crates/aether-index", "crates/aether-platform", "crates/aether-preview", "crates/aether-semantic", "crates/aether-app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -29,6 +29,7 @@ aether-core = { path = "crates/aether-core" }
 aether-index = { path = "crates/aether-index" }
 aether-platform = { path = "crates/aether-platform" }
 aether-preview = { path = "crates/aether-preview" }
+aether-semantic = { path = "crates/aether-semantic" }
 imagesize = "0.13"
 trash = "5"
 clap = { version = "4", features = ["derive"] }
