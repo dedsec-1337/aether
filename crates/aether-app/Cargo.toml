@@ -16,6 +16,7 @@ aether-core.workspace = true
 aether-index.workspace = true
 aether-platform.workspace = true
 aether-preview.workspace = true
+aether-semantic.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde_json.workspace = true

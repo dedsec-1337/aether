@@ -19,10 +19,13 @@ const HELPER_LIMITS: RunLimits = RunLimits {
 /// Preview `file` by running `helper_exe` under `sandbox`. The child sees the helper binary and
 /// the one file, read-only, with no network and no inherited environment.
 pub fn preview_sandboxed(sandbox: &dyn Sandbox, helper_exe: &Path, file: &Path) -> Result<Preview, PreviewError> {
-    let io = |e: std::io::Error| PreviewError::Io(e.to_string());
+    let at = |p: &Path| {
+        let name = crate::sanitize(&p.display().to_string());
+        move |e: std::io::Error| PreviewError::Io(format!("{name}: {e}"))
+    };
     // Resolve symlinks so the path we expose is the real file.
-    let file = file.canonicalize().map_err(io)?;
-    let exe = helper_exe.canonicalize().map_err(io)?;
+    let file = file.canonicalize().map_err(at(file))?;
+    let exe = helper_exe.canonicalize().map_err(at(helper_exe))?;
     let spec = SandboxSpec::new(&exe)
         .arg(HELPER_ARG)
         .arg(&file)

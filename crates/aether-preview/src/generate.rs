@@ -37,7 +37,8 @@ pub(crate) enum Reply {
 
 /// Generate a preview in this process. Call this only inside the sandboxed helper.
 pub fn generate(path: &Path) -> Result<Preview, PreviewError> {
-    let io = |e: std::io::Error| PreviewError::Io(e.to_string());
+    let name = sanitize(&path.display().to_string());
+    let io = |e: std::io::Error| PreviewError::Io(format!("{name}: {e}"));
     let meta = std::fs::metadata(path).map_err(io)?;
     if !meta.is_file() {
         return Err(PreviewError::NotAFile(sanitize(&path.display().to_string())));

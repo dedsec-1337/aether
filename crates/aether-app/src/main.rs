@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aether_core::archive::VirtualArchive;
 use aether_core::entry::{EntryKind, NodeId};
+use aether_core::semantic::{SemanticTag, TagSource};
 use aether_core::settings::Settings;
 use aether_core::temporal::Snapshot;
 use aether_index::watch::{next_batch, unbounded_channel, watch};
@@ -14,6 +15,7 @@ use aether_platform::recycle::{SystemTrash, Trash};
 use aether_platform::sandbox::select_sandbox;
 use aether_platform::tasks::{TaskManager, TaskState};
 use aether_preview::{helper_json, preview_sandboxed, Preview};
+use aether_semantic::{embed_index, Embedder, HashingEmbedder, SemanticStore};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 
@@ -58,6 +60,27 @@ enum Cmd {
     Cp { src: PathBuf, dst: PathBuf },
     /// Move a file or folder to the system trash.
     Trash { path: PathBuf },
+    /// Index a directory, then embed its files locally so they can be searched by content.
+    Embed { dir: PathBuf },
+    /// Find files by meaning. Run `aether embed <dir>` first.
+    Search {
+        /// What you are looking for, in plain words.
+        #[arg(required = true)]
+        query: Vec<String>,
+        /// How many results to show.
+        #[arg(short, default_value_t = 10)]
+        k: usize,
+    },
+    /// Find files whose content resembles this one.
+    Similar {
+        file: PathBuf,
+        #[arg(short, default_value_t = 10)]
+        k: usize,
+    },
+    /// Add your own tag to a file.
+    Tag { file: PathBuf, label: String },
+    /// Show a file's tags: yours first, then automatic ones.
+    Tags { file: PathBuf },
     /// Preview an untrusted file. Parsing runs in a sandboxed helper.
     Preview {
         file: PathBuf,
@@ -192,6 +215,47 @@ async fn main() -> Result<()> {
             print!("{}", Settings::load(&data.join("settings.toml"))?.to_toml_string()?);
         }
         Cmd::Doctor => doctor(&data)?,
+        Cmd::Embed { dir } => {
+            let settings = Settings::load(&data.join("settings.toml"))?;
+            anyhow::ensure!(
+                settings.semantic.enabled,
+                "the semantic layer is switched off in settings"
+            );
+            let dir = abs(&dir)?;
+            let mut st = State::open(&data)?;
+            st.sync(&dir, true)?;
+            let mut sem = SemanticStore::open(&data.join("semantic.db"))?;
+            let r = embed_index(&mut sem, &st.store, &dir, &HashingEmbedder, settings.semantic.auto_tag)?;
+            println!(
+                "embedded {}  unchanged {}  removed {}",
+                r.embedded, r.unchanged, r.removed
+            );
+        }
+        Cmd::Search { query, k } => {
+            let sem = SemanticStore::open(&data.join("semantic.db"))?;
+            let q = HashingEmbedder.embed(&query.join(" "));
+            print_hits(&sem.search(&q, k, HashingEmbedder.id(), None)?);
+        }
+        Cmd::Similar { file, k } => {
+            let file = abs(&file)?;
+            let key = file.to_string_lossy().into_owned();
+            let sem = SemanticStore::open(&data.join("semantic.db"))?;
+            let v = sem
+                .vector_of(&key, HashingEmbedder.id())?
+                .with_context(|| format!("{key} has not been embedded; run `aether embed` on its folder"))?;
+            print_hits(&sem.search(&v, k, HashingEmbedder.id(), Some(&key))?);
+        }
+        Cmd::Tag { file, label } => {
+            let key = abs(&file)?.to_string_lossy().into_owned();
+            SemanticStore::open(&data.join("semantic.db"))?.add_tag(&key, &SemanticTag::user(label))?;
+        }
+        Cmd::Tags { file } => {
+            let key = abs(&file)?.to_string_lossy().into_owned();
+            for t in SemanticStore::open(&data.join("semantic.db"))?.tags(&key)? {
+                let who = if t.source == TagSource::User { "you" } else { "auto" };
+                println!("{:<6} {:>4.0}%  {}", who, t.confidence * 100.0, t.label);
+            }
+        }
         Cmd::Preview { file, json } => {
             let settings = Settings::load(&data.join("settings.toml"))?;
             let sandbox = select_sandbox(settings.security.sandbox_previews)?;
@@ -212,6 +276,15 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn print_hits(hits: &[aether_semantic::Hit]) {
+    if hits.is_empty() {
+        println!("no matches");
+    }
+    for h in hits {
+        println!("{:.3}  {}", h.score, h.path);
+    }
 }
 
 fn print_preview(sandbox: &str, p: &Preview) {

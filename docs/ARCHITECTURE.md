@@ -104,6 +104,19 @@ and lists only the top level of an archive through `VirtualArchive`. Detection o
 header, text (no NUL, valid UTF-8), binary. Hostile inputs (garbage zips, truncated headers, cut UTF-8,
 gzip that is not a tar) yield a preview or a clean error, never a panic.
 
+## Semantic layer (aether-semantic)
+
+- `Embedder` trait with `HashingEmbedder` (id `hash-v1-256`): lowercase words plus character trigrams,
+  FNV-1a feature hashing with signs, sublinear weighting, L2 normalisation. FNV is used because its output
+  never changes across Rust versions, which stored vectors depend on; a golden test pins it.
+- `SemanticStore` (SQLite): `vectors(path, hash, embedder, dim, vec)` and `tags(path, label, source, confidence)`.
+  Vectors are only compared within one embedder id and dimension. Re-embedding replaces automatic tags and keeps
+  the user's.
+- `embed_index` reads the index's file rows, skips files whose content hash is unchanged, extracts and embeds the
+  rest on the rayon pool, forgets removed files, and writes everything in one transaction.
+- Search is a linear scan with cosine similarity: 50,000 vectors in about 50 ms. An in-memory cache and an
+  approximate index are the next step if collections grow past a few hundred thousand files.
+
 ## Next steps
 
 1. `aether-index` follow-ups: rename detection by (size, hash), persist the event log in SQLite,

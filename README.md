@@ -52,7 +52,8 @@ through it.
 | 7z and RAR browsing | Planned |
 | GUI shell (iced) | Planned |
 | Sandboxed previews: text, images, archives and binaries are parsed in an isolated helper; output is sanitised | Working on Linux |
-| Local semantic search (candle) | Planned |
+| Local semantic search: files found by content, similar-file lookup, automatic and user tags (no network) | Working, with a hashing embedder |
+| Neural embeddings (candle) behind the same `Embedder` trait | Planned |
 
 ## Try it
 
@@ -101,6 +102,10 @@ Keep it live with `aether watch ~/projects/demo`. Every change is recorded until
 | `aether cp <src> <dst>` | Copy with live progress; Ctrl-C cancels and cleans up |
 | `aether trash <path>` | Move to the system trash |
 | `aether preview <file> [--json]` | Preview an untrusted file; parsing runs inside the sandbox |
+| `aether embed <dir>` | Index a folder, then embed its files locally for content search |
+| `aether search <words...> [-k N]` | Find files by meaning |
+| `aether similar <file> [-k N]` | Find files whose content resembles this one |
+| `aether tag <file> <label>` / `aether tags <file>` | Add your own tag; list yours and the automatic ones |
 
 Global flag: `--data <dir>` sets where the index, event log and settings live. The default is
 `$XDG_DATA_HOME/aether`, falling back to `~/.local/share/aether`, or `%APPDATA%\aether` on Windows.
@@ -132,6 +137,7 @@ flowchart LR
 | [`aether-index`](crates/aether-index) | Parallel scanner, SQLite directory index, filesystem watcher, and the bridge that turns disk changes into events. |
 | [`aether-platform`](crates/aether-platform) | OS-facing layer behind traits: sandboxed launcher, trash, device registry, task manager, file operations. |
 | [`aether-preview`](crates/aether-preview) | Sandboxed preview pipeline: helper protocol, text, image and archive summaries, output sanitising. |
+| [`aether-semantic`](crates/aether-semantic) | Local embeddings, vector store, search, automatic and user tags. No network code. |
 | [`aether-app`](crates/aether-app) | The `aether` command-line front end. |
 
 <details>
@@ -156,6 +162,20 @@ deadline, and has its output capped. If isolation is required and no working bac
 refuses the work instead of falling back. Turning sandboxing off is an explicit setting. bubblewrap is
 Linux only; macOS and Windows backends are not written yet, so on those systems sandboxed features
 stay disabled.
+
+</details>
+
+<details>
+<summary><b>How semantic search works</b></summary>
+
+`aether embed` indexes a folder, then turns each file into a 256-number vector from its name and
+content: words plus three-letter fragments, hashed into fixed slots. Files that share vocabulary end
+up close together, and typos and word forms still match (`compilr` finds `compiler`). Vectors are
+stored in SQLite and recomputed only when a file's content hash changes. Searching 50,000 vectors takes
+about 50 ms. This is honest lexical-semantic matching, not a neural model: it will not know that
+"automobile" means "car". The `Embedder` trait is the seam for a local neural model. Nothing in this
+crate can make a network call. It only reads plain text; richer formats must go through the sandboxed
+preview helper before they are indexed.
 
 </details>
 
@@ -196,7 +216,7 @@ Scanning and hashing run on the rayon thread pool; nothing blocks on a single co
 ## Develop
 
 ```bash
-cargo test --workspace                       # 81 tests
+cargo test --workspace                       # 100 tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
@@ -218,7 +238,8 @@ report results without failing it yet.
 - [ ] Rich previews: thumbnails, documents, audio and video metadata
 - [ ] 7z support
 - [ ] iced GUI: folder view, timeline scrubber, settings gated by user mode
-- [ ] Local semantic layer: embeddings, tags, similarity search
+- [x] Local semantic layer: content search, similar files, tags
+- [ ] Neural embedding model (candle) and an in-memory vector cache
 - [ ] Phone and device mounts with on-device approval
 - [ ] Windows and macOS builds, AUR package
 
