@@ -17,8 +17,8 @@ pub(crate) struct ScanEntry {
     pub mtime_ms: Option<u64>,
 }
 
-/// Walk `root` in parallel. `deep = false` returns only direct children; `deep = true`
-/// returns the whole subtree including `root` itself. Unreadable or non-UTF-8 entries
+/// Walk `root` in parallel. Always includes `root` itself. `deep = false` adds only its direct
+/// children; `deep = true` adds the whole subtree. Unreadable or non-UTF-8 entries
 /// are skipped with a warning rather than failing the scan.
 pub(crate) fn scan(root: &Path, deep: bool) -> Result<Vec<ScanEntry>> {
     if !root.is_absolute() {
@@ -30,7 +30,7 @@ pub(crate) fn scan(root: &Path, deep: bool) -> Result<Vec<ScanEntry>> {
     let walker = WalkDir::new(root)
         .skip_hidden(false)
         .follow_links(false)
-        .min_depth(usize::from(!deep))
+        .min_depth(0)
         .max_depth(if deep { usize::MAX } else { 1 });
 
     let dirents: Vec<_> = walker
@@ -48,7 +48,7 @@ pub(crate) fn scan(root: &Path, deep: bool) -> Result<Vec<ScanEntry>> {
     Ok(dirents.par_iter().filter_map(|d| to_entry(&d.path())).collect())
 }
 
-fn to_entry(path: &Path) -> Option<ScanEntry> {
+pub(crate) fn to_entry(path: &Path) -> Option<ScanEntry> {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) => {
@@ -98,7 +98,7 @@ mod tests {
         std::fs::write(dir.path().join("a/b/f"), b"x").unwrap();
         std::fs::write(dir.path().join("top"), b"y").unwrap();
         assert_eq!(scan(dir.path(), true).unwrap().len(), 5); // root, a, a/b, a/b/f, top
-        assert_eq!(scan(dir.path(), false).unwrap().len(), 2); // a, top
+        assert_eq!(scan(dir.path(), false).unwrap().len(), 3); // root, a, top
     }
 
     #[test]

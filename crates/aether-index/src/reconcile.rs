@@ -6,12 +6,12 @@ use aether_core::temporal::{HlcClock, Op, VersionEvent};
 
 use crate::error::{IndexError, Result};
 use crate::hash::hash_files;
-use crate::scan::{scan, ScanEntry};
+use crate::scan::{scan, to_entry, ScanEntry};
 use crate::store::{join, IndexStore, IndexedEntry};
 
 #[derive(Debug, Clone, Copy)]
 pub struct ReconcileOptions {
-    /// Recurse into subdirectories (and track the directory itself).
+    /// Recurse into subdirectories. The directory itself is always tracked.
     pub deep: bool,
     /// BLAKE3-hash new and changed files; without it no `Write` events are emitted.
     pub hash_files: bool,
@@ -67,6 +67,7 @@ pub fn reconcile(
         .filter(|e| seen.get(&key(e)).is_none_or(|s| s.kind != e.kind))
         .cloned()
         .collect();
+    let ancestors = missing_ancestors(store, dir)?;
     let mut added: Vec<&ScanEntry> = Vec::new();
     let mut changed: Vec<(&ScanEntry, &IndexedEntry)> = Vec::new();
     for s in &scanned {
@@ -77,6 +78,8 @@ pub fn reconcile(
             Some(_) => {}
         }
     }
+    // Ancestors the index has never seen join the tree too, so history has the true shape.
+    added.extend(ancestors.iter());
     removed.sort_by_cached_key(IndexedEntry::path);
     added.sort_by_key(|s| s.abs.components().count()); // parents before children
 
@@ -154,6 +157,28 @@ pub fn reconcile(
     })
 }
 
+/// Directories above `dir` that the index has no row for yet, nearest first. Walking stops at
+/// the first one it already knows, because everything above that was added with it.
+fn missing_ancestors(store: &IndexStore, dir: &Path) -> Result<Vec<ScanEntry>> {
+    let mut out = Vec::new();
+    for anc in dir.ancestors().skip(1) {
+        let (Some(name), Some(parent)) = (
+            anc.file_name().and_then(|n| n.to_str()),
+            anc.parent().and_then(Path::to_str),
+        ) else {
+            break;
+        };
+        if store.get(parent, name)?.is_some() {
+            break;
+        }
+        match to_entry(anc) {
+            Some(e) => out.push(e),
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
 fn write_event(clock: &mut HlcClock, now_ms: u64, node: NodeId, size: u64, hash: &str) -> VersionEvent {
     VersionEvent {
         id: clock.tick(now_ms),
@@ -183,13 +208,12 @@ fn load_existing(store: &IndexStore, dir: &Path, dir_s: &str, deep: bool) -> Res
     } else {
         store.list_dir(dir_s)?
     };
-    if deep {
-        if let (Some(parent), Some(name)) = (
-            dir.parent().and_then(Path::to_str),
-            dir.file_name().and_then(|n| n.to_str()),
-        ) {
-            rows.extend(store.get(parent, name)?);
-        }
+    // The directory's own row is tracked in both modes, so it always has a node.
+    if let (Some(parent), Some(name)) = (
+        dir.parent().and_then(Path::to_str),
+        dir.file_name().and_then(|n| n.to_str()),
+    ) {
+        rows.extend(store.get(parent, name)?);
     }
     Ok(rows.into_iter().map(|e| (key(&e), e)).collect())
 }
@@ -252,14 +276,19 @@ mod tests {
 
         let mut rig = Rig::new();
         let r1 = rig.run(root, 1_000, ReconcileOptions::default());
-        assert_eq!((r1.added, r1.changed, r1.removed), (3, 0, 0)); // root, sub, a.txt
+        let anc = root.ancestors().skip(1).filter(|p| p.file_name().is_some()).count();
+        assert_eq!((r1.added, r1.changed, r1.removed), (3 + anc, 0, 0)); // root, sub, a.txt, and ancestors
         let node = rig
             .store
             .get(root.join("sub").to_str().unwrap(), "a.txt")
             .unwrap()
             .unwrap()
             .node;
-        assert_eq!(rig.log.current().path_of(node).unwrap(), format!("/{rname}/sub/a.txt"));
+        assert_eq!(
+            rig.log.current().path_of(node).unwrap(),
+            format!("{}/sub/a.txt", root.display())
+        );
+        let _ = rname;
 
         // Nothing changed: no events.
         assert!(rig.run(root, 2_000, ReconcileOptions::default()).events.is_empty());
@@ -274,7 +303,11 @@ mod tests {
         fs::remove_dir_all(root.join("sub")).unwrap();
         let r3 = rig.run(root, 4_000, ReconcileOptions::default());
         assert_eq!(r3.removed, 2);
-        assert_eq!(rig.store.count().unwrap(), 1, "only the root row remains");
+        assert_eq!(
+            rig.store.count().unwrap() as usize,
+            1 + anc,
+            "only the root row and its ancestors remain"
+        );
         assert!(rig.log.current().get(node).is_none());
         assert!(rig.log.scrub_to(2_500).get(node).is_some(), "scrub back restores it");
     }
@@ -288,7 +321,8 @@ mod tests {
 
         let mut rig = Rig::new();
         rig.run(root, 1, ReconcileOptions::default());
-        assert_eq!(rig.store.count().unwrap(), 4);
+        let anc = root.ancestors().skip(1).filter(|p| p.file_name().is_some()).count() as u64;
+        assert_eq!(rig.store.count().unwrap(), 4 + anc);
 
         fs::remove_dir_all(root.join("d")).unwrap();
         let r = rig.run(
@@ -300,7 +334,11 @@ mod tests {
             },
         );
         assert_eq!(r.removed, 1);
-        assert_eq!(rig.store.count().unwrap(), 1, "subtree rows purged with the directory");
+        assert_eq!(
+            rig.store.count().unwrap(),
+            1 + anc,
+            "subtree rows purged with the directory"
+        );
     }
 
     #[test]
@@ -317,7 +355,13 @@ mod tests {
             },
         );
         assert!(r.events.iter().all(|e| !matches!(e.op, Op::Write { .. })));
-        assert_eq!(r.added, 2);
+        let anc = tmp
+            .path()
+            .ancestors()
+            .skip(1)
+            .filter(|p| p.file_name().is_some())
+            .count();
+        assert_eq!(r.added, 2 + anc);
     }
 
     #[test]

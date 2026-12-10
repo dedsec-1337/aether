@@ -39,6 +39,15 @@ impl EventLog {
         self.events.keys().next_back().copied()
     }
 
+    pub fn earliest(&self) -> Option<Hlc> {
+        self.events.keys().next().copied()
+    }
+
+    /// The newest `n` events, newest first.
+    pub fn recent(&self, n: usize) -> impl Iterator<Item = &VersionEvent> {
+        self.events.values().rev().take(n)
+    }
+
     /// Tree state as of `at`, inclusive.
     pub fn snapshot_at(&self, at: Hlc) -> Snapshot {
         Snapshot::apply(
