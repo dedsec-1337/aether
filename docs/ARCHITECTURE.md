@@ -117,6 +117,24 @@ gzip that is not a tar) yield a preview or a clean error, never a panic.
 - Search is a linear scan with cosine similarity: 50,000 vectors in about 50 ms. An in-memory cache and an
   approximate index are the next step if collections grow past a few hundred thousand files.
 
+## Desktop app (aether-ui)
+
+- `model`: `Location` (directory or a folder inside an archive), `Row`, `Feature` and `visible(mode, feature)` for
+  progressive disclosure, `Timeline` with replay, and formatting helpers. Pure, no I/O.
+- `backend`: blocking operations. Listing now syncs the directory shallowly (recording changes as events) and reads
+  the index; listing in the past resolves the directory to a node by walking up to the nearest indexed ancestor and
+  down through the historical tree, so folders that no longer exist can still be browsed. Search, tags, preview and
+  settings live here too.
+- `gui` (feature `gui`, on by default): iced 0.14 with the tiny-skia software renderer, so no GPU is required. Every
+  backend call runs on the blocking pool; results carry sequence numbers so a slow, stale answer cannot overwrite a
+  newer one. The accent colour feeds the theme's primary colour, so it reaches only interactive widgets.
+- The `aether-gui` binary doubles as the sandboxed preview helper (`aether-gui __preview <file>`).
+- Reduced motion: the setting, an optional follow-the-system switch (GNOME's animation setting on Linux, or
+  `AETHER_REDUCE_MOTION=1`), and a replay that jumps instead of animating when motion is off.
+
+Index change that came with it: a reconcile now also tracks the directory itself and any ancestors the index had
+never seen, so every node sits in the true tree and history stays attached however the user arrived.
+
 ## Next steps
 
 1. `aether-index` follow-ups: rename detection by (size, hash), persist the event log in SQLite,

@@ -34,6 +34,27 @@ through it.
 > **Status: early alpha.** The core engine and a command-line front end work today. The graphical
 > shell, sandboxing and semantic layer are on the [roadmap](#roadmap), not in this release.
 
+## The desktop app
+
+<p align="center">
+  <img src="docs/screenshots/files.png" width="49%" alt="Folder view with a sandboxed text preview and the history bar">
+  <img src="docs/screenshots/history.png" width="49%" alt="Scrubbed 19 seconds into the past: a since-deleted file is back, with node ids, hashes and the event log">
+</p>
+<p align="center"><sub>Left: folders, sandboxed preview, history bar. Right: Advanced mode, scrubbed 19 seconds back, showing a file that has since been deleted.</sub></p>
+
+```bash
+cargo run --release -p aether-ui -- ~/some/folder     # the aether-gui binary
+```
+
+- **Folder view** lists a directory from the index and refreshes itself every few seconds. Double-click a folder or an archive to open it; archives open as read-only folders without extracting.
+- **Preview** shows text, image dimensions, archive contents or a hex head. Parsing runs in the sandboxed helper; the window itself never reads the file.
+- **History** is a scrubber over everything Aether has recorded. Drag it back and the folder shows what it held then, including files and folders you have since deleted. *Replay* animates it; with reduced motion on, the button becomes *Jump to start* and nothing animates.
+- **Search** finds files by meaning. Press *Index this folder* once, then search in plain words.
+- **Three modes** reveal more as you grow into it. Beginner: folders, search, preview. Intermediate: history and tags. Advanced: node ids, content hashes and the live event log.
+- **One accent colour** (set in Settings) is used only for buttons, sliders and toggles.
+
+The window's logic is unit tested without a display; the screenshots above are of the real app, run under a virtual display.
+
 ## What works today
 
 | Capability | State |
@@ -50,7 +71,7 @@ through it.
 | System trash | Working |
 | Device registry: phones stay hidden until approved on the device, forgotten on unplug | Working (no hardware backend yet) |
 | 7z and RAR browsing | Planned |
-| GUI shell (iced) | Planned |
+| Desktop app (iced): folder view, history scrubber with replay, search, preview, settings, three user modes | Working on Linux; macOS and Windows untested |
 | Sandboxed previews: text, images, archives and binaries are parsed in an isolated helper; output is sanitised | Working on Linux |
 | Local semantic search: files found by content, similar-file lookup, automatic and user tags (no network) | Working, with a hashing embedder |
 | Neural embeddings (candle) behind the same `Embedder` trait | Planned |
@@ -138,7 +159,8 @@ flowchart LR
 | [`aether-platform`](crates/aether-platform) | OS-facing layer behind traits: sandboxed launcher, trash, device registry, task manager, file operations. |
 | [`aether-preview`](crates/aether-preview) | Sandboxed preview pipeline: helper protocol, text, image and archive summaries, output sanitising. |
 | [`aether-semantic`](crates/aether-semantic) | Local embeddings, vector store, search, automatic and user tags. No network code. |
-| [`aether-app`](crates/aether-app) | The `aether` command-line front end. |
+| [`aether-ui`](crates/aether-ui) | The desktop app. A GUI-free model and backend (tested headlessly) plus a thin iced front end. |
+| [`aether-app`](crates/aether-app) | The `aether` command-line front end, and the shared `State` that both front ends use. |
 
 <details>
 <summary><b>How the temporal model works</b></summary>
@@ -216,7 +238,7 @@ Scanning and hashing run on the rayon thread pool; nothing blocks on a single co
 ## Develop
 
 ```bash
-cargo test --workspace                       # 100 tests
+cargo test --workspace                       # 121 tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
@@ -237,7 +259,8 @@ report results without failing it yet.
 - [x] Previews routed through the sandbox (CLI)
 - [ ] Rich previews: thumbnails, documents, audio and video metadata
 - [ ] 7z support
-- [ ] iced GUI: folder view, timeline scrubber, settings gated by user mode
+- [x] iced GUI: folder view, history scrubber, search, settings gated by user mode
+- [ ] GUI polish: drag and drop, rename, tags editor, task panel, keyboard navigation
 - [x] Local semantic layer: content search, similar files, tags
 - [ ] Neural embedding model (candle) and an in-memory vector cache
 - [ ] Phone and device mounts with on-device approval
