@@ -1,0 +1,36 @@
+[package]
+name = "aether-ui"
+description = "Aether desktop UI: a testable model and backend, plus an iced front end behind the `gui` feature"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[features]
+default = ["gui"]
+gui = ["dep:iced"]
+
+[[bin]]
+name = "aether-gui"
+path = "src/bin/aether-gui.rs"
+required-features = ["gui"]
+
+[dependencies]
+aether-app.workspace = true
+aether-core.workspace = true
+aether-index.workspace = true
+aether-platform.workspace = true
+aether-preview.workspace = true
+aether-semantic.workspace = true
+anyhow.workspace = true
+iced = { workspace = true, optional = true }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

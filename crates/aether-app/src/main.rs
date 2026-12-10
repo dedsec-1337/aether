@@ -1,5 +1,3 @@
-mod state;
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -19,7 +17,8 @@ use aether_semantic::{embed_index, Embedder, HashingEmbedder, SemanticStore};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 
-use state::State;
+use aether_app::data_dir;
+use aether_app::state::State;
 
 #[derive(Parser)]
 #[command(name = "aether", version, about = "Temporal semantic file manager (CLI slice)")]
@@ -91,23 +90,6 @@ enum Cmd {
     /// Internal: the sandboxed preview helper. Not meant to be run by hand.
     #[command(name = "__preview", hide = true)]
     PreviewHelper { file: PathBuf },
-}
-
-fn data_dir(arg: Option<PathBuf>) -> Result<PathBuf> {
-    if let Some(d) = arg {
-        return Ok(d);
-    }
-    let var = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
-    if let Some(x) = var("XDG_DATA_HOME") {
-        return Ok(x.join("aether"));
-    }
-    if let Some(h) = var("HOME") {
-        return Ok(h.join(".local/share/aether"));
-    }
-    if let Some(a) = var("APPDATA") {
-        return Ok(a.join("aether"));
-    }
-    bail!("cannot locate a data directory; pass --data")
 }
 
 fn now_ms() -> u64 {
